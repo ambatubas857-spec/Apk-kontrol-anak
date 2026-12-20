@@ -1,0 +1,129 @@
+PRD & Prompt Agent: Parental Control HP Adik
+
+Dokumen ini untuk di-paste ke AI agent di GitHub Codespaces. Simpan juga sebagai PRD.md di root repo supaya agent selalu bisa membacanya.
+
+0. Prompt Pembuka untuk Agent
+
+> Kamu adalah senior engineer yang membantu aku membangun aplikasi parental control keluarga. Baca seluruh PRD.md di repo ini dulu. Kerjakan per fase sesuai urutan di bagian 8. Setelah setiap fase selesai: jalankan build/test, commit dengan pesan jelas, lalu rangkum apa yang sudah jadi dan berhenti menunggu aku bilang lanjut. Jangan lompat ke fase berikutnya sendiri. Jangan menambah fitur di luar PRD. Kalau ada keputusan yang belum jelas, tanya dulu, jangan menebak. Jelaskan dengan bahasa sederhana (Bahasa Indonesia) karena aku masih belajar.
+
+1. Ringkasan Produk
+
+Aplikasi untuk mengatur waktu main HP adikku (Android). Terdiri dari dua bagian:
+
+- Child App (Android, Kotlin): terpasang di HP adik. Membaca durasi pemakaian, memblokir app saat waktu habis, dan menjalankan aturan dari parent.
+- Parent Web (HTML/CSS/JS biasa, PWA): dibuka dari HP/laptop-ku. Untuk atur jadwal, batas waktu, dan melihat laporan pemakaian.
+- Backend: Supabase (Postgres + Auth + Realtime) sebagai penghubung keduanya.
+
+2. Tujuan & Non-Tujuan
+
+Tujuan
+
+- Batas waktu main HP harian (total dan per app).
+- Jadwal kunci (contoh: kunci jam 21:00 sampai 06:00).
+- Tombol “kunci sekarang” dan “tambah waktu 15 menit” dari jarak jauh.
+- Laporan pemakaian harian dan mingguan.
+
+Non-tujuan (jangan dibuat)
+
+- Tidak ada fitur mata-mata: tidak baca chat, tidak rekam layar, tidak lacak lokasi, tidak sadap mikrofon/kamera.
+- Tidak ada mode sembunyi/stealth. App harus terlihat dan adik tahu app ini terpasang.
+- Tidak untuk iOS.
+
+3. Pengguna
+
+- Parent (aku): satu akun, login email/password lewat Supabase Auth.
+- Child (adikku): tidak login. HP dipasangkan lewat kode pairing 6 digit.
+
+4. Tech Stack
+
+- Child App: Kotlin, Android minSdk 26, Jetpack Compose atau XML sederhana (pilih yang paling simpel), WorkManager, Retrofit/OkHttp atau supabase-kt.
+- Parent Web: HTML, CSS, JavaScript vanilla, supabase-js dari CDN, PWA (manifest + service worker). Tanpa framework dan tanpa bundler.
+- Backend: Supabase dengan Row Level Security aktif di semua tabel.
+- Lingkungan: GitHub Codespaces (RAM laptopku hanya 4GB, jadi semua build dilakukan di cloud).
+
+5. Fitur Child App
+
+1. Onboarding & izin: layar panduan untuk mengaktifkan satu per satu: Usage Access, Accessibility Service, Display over other apps, dan pengecualian battery optimization.
+2. Pairing: masukkan kode 6 digit dari Parent Web, lalu HP terdaftar sebagai device.
+3. Pembacaan pemakaian: ambil durasi pemakaian per app lewat UsageStatsManager, kirim ke Supabase tiap 5 menit via WorkManager.
+4. Penegakan aturan: Accessibility Service mendeteksi app yang sedang di depan. Kalau batas habis atau sedang di jam kunci, tampilkan layar overlay “Waktu habis”.
+5. Whitelist: Telepon, SMS, kontak darurat, dan app yang aku pilih tetap boleh dipakai walau sedang terkunci.
+6. Notifikasi persisten: selalu tampil, contoh “Sisa waktu hari ini: 45 menit”, supaya adik tahu aturannya.
+7. Mode offline: aturan terakhir di-cache lokal dan tetap ditegakkan saat tidak ada internet.
+8. Perlindungan dasar: kalau Accessibility dimatikan, app mencatat kejadian itu dan memberi tahu parent saat online lagi.
+
+6. Fitur Parent Web
+
+1. Login dan logout.
+2. Dashboard: status device (online terakhir, sisa waktu hari ini), tombol Kunci Sekarang, dan Tambah Waktu 15 menit.
+3. Halaman Aturan: batas harian total, batas per app, jadwal kunci per hari, dan daftar whitelist.
+4. Halaman Laporan: grafik pemakaian 7 hari dan daftar app teratas.
+5. Halaman Pairing: generate kode 6 digit yang berlaku 10 menit.
+6. Tampilan mobile-first, ringan, dan bisa di-install sebagai PWA.
+
+7. Skema Database (Supabase)
+
+- profiles: id (uuid, = auth.users.id), nama.
+- devices: id, parent_id, nama, pairing_code, pairing_expires_at, device_token, last_seen_at, accessibility_ok (boolean).
+- rules: id, device_id, daily_limit_minutes, locked_now (boolean), bonus_minutes, updated_at.
+- app_limits: id, device_id, package_name, limit_minutes.
+- schedules: id, device_id, day_of_week, lock_start, lock_end.
+- whitelist: id, device_id, package_name.
+- usage_logs: id, device_id, date, package_name, minutes, updated_at.
+- events: id, device_id, type (misal accessibility_off, lock_applied), created_at.
+
+Keamanan
+
+- RLS aktif di semua tabel: parent hanya bisa akses device miliknya.
+- Child App memakai device_token (bukan akun parent) lewat Edge Function atau RPC dengan akses terbatas: hanya baca aturan miliknya dan tulis usage/events miliknya.
+- Jangan pernah menaruh service_role key di Child App maupun Parent Web.
+- Semua secret lewat environment variable atau Codespaces Secrets, jangan di-commit.
+
+8. Fase Pengerjaan
+
+Fase 1: Backend
+Buat supabase/schema.sql berisi tabel, RLS, dan fungsi pairing. Buat README berisi cara menjalankan di Supabase dashboard.
+
+Fase 2: Parent Web dasar
+Login, halaman Pairing, dan Dashboard kosong yang sudah terhubung ke Supabase.
+
+Fase 3: Child App kerangka
+Proyek Kotlin, layar pairing, dan layar onboarding izin. Build APK debug.
+
+Fase 4: Pembacaan pemakaian
+Baca usage stats, kirim ke Supabase, tampil di Laporan Parent Web.
+
+Fase 5: Penegakan aturan
+Accessibility Service, overlay “Waktu habis”, jadwal kunci, whitelist, cache offline.
+
+Fase 6: Kontrol jarak jauh
+Tombol Kunci Sekarang dan Tambah Waktu lewat Supabase Realtime atau polling tiap 30 detik.
+
+Fase 7: Poles
+PWA, grafik laporan, notifikasi persisten, penanganan error, dan dokumentasi.
+
+9. Aturan Khusus Codespaces
+
+- Install JDK 17 dan Android command-line tools di .devcontainer supaya environment bisa dibuat ulang.
+- Build lewat terminal: ./gradlew assembleDebug. Jangan butuh emulator atau Android Studio GUI.
+- Hasil APK ada di app/build/outputs/apk/debug/. Aku akan download dan install manual ke HP adik.
+- Hemat RAM dan disk: set org.gradle.jvmargs=-Xmx2g di gradle.properties.
+- Parent Web dites dengan server statis sederhana (npx serve atau python -m http.server) lewat port forwarding Codespaces.
+- Tidak ada kode yang butuh device fisik untuk dites di Codespaces. Tulis juga unit test untuk logika murni (hitung sisa waktu, cek jadwal kunci).
+
+10. Kriteria Selesai (Acceptance Criteria)
+
+- Pairing berhasil dengan kode 6 digit dan kode kedaluwarsa setelah 10 menit.
+- Setelah batas harian tercapai, membuka app non-whitelist langsung menampilkan overlay dalam waktu kurang dari 3 detik.
+- Jadwal kunci berjalan sesuai jam walau HP offline.
+- Perubahan aturan dari Parent Web sampai ke HP adik dalam waktu kurang dari 1 menit.
+- Laporan pemakaian di web cocok dengan angka Digital Wellbeing (selisih maksimal beberapa menit).
+- Tidak ada secret yang masuk ke repo.
+- Notifikasi persisten selalu tampil selama app aktif.
+
+11. Gaya Kerja yang Diminta dari Agent
+
+- Kode sederhana dan diberi komentar singkat, karena aku masih belajar.
+- Tiap fase diakhiri ringkasan: apa yang dibuat, cara mengetesnya, dan apa yang perlu aku lakukan manual.
+- Kalau ada pilihan teknis, kasih 2 opsi dengan rekomendasi, lalu tunggu jawabanku.
+- Jangan install dependensi besar tanpa bilang alasannya.
